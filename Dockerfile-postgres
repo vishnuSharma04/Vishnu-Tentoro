@@ -1,0 +1,7 @@
+FROM postgres:15
+
+ENV POSTGRES_USER=superset
+ENV POSTGRES_PASSWORD=superset
+ENV POSTGRES_DB=superset
+
+EXPOSE 5432

@@ -1,0 +1,61 @@
+# 1. Start with Python
+FROM python:3.11-slim-bookworm
+
+# 2. Set Env
+ENV SUPERSET_HOME="/app/superset_home" \
+    PYTHONPATH="/app/pythonpath" \
+    SUPERSET_PORT="8088" \
+    FLASK_APP="superset.app:create_app()"
+
+# 3. Create User
+RUN useradd --user-group -d ${SUPERSET_HOME} -m --no-log-init --shell /bin/bash superset \
+    && mkdir -p ${SUPERSET_HOME} \
+    && chown -R superset:superset ${SUPERSET_HOME}
+
+# 4. Install OS Dependencies
+
+
+# 4. Install OS Dependencies
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    curl \
+    libpq-dev \
+    libsasl2-dev \
+    libldap2-dev \
+    default-libmysqlclient-dev \
+    pkg-config \
+    git \
+    nodejs \
+    npm \
+    && rm -rf /var/lib/apt/lists/*
+# 5. Install uv
+RUN pip install uv
+
+# 6. Setup Venv
+ENV VIRTUAL_ENV=/app/.venv
+RUN uv venv $VIRTUAL_ENV
+ENV PATH="$VIRTUAL_ENV/bin:$PATH"
+
+WORKDIR /app
+
+# 7. COPY FILES
+COPY superset-frontend/package.json superset-frontend/
+COPY pyproject.toml setup.py MANIFEST.in README.md ./
+COPY requirements/ requirements/
+
+# 8. Filter out '-e .' from requirements
+RUN grep -v "\-e \." requirements/development.txt > requirements/development-clean.txt
+
+# 9. Install ONLY the libraries
+RUN uv pip install -r requirements/development-clean.txt
+
+# 10. Copy the rest of the app code
+COPY superset superset
+
+# 11. Install the App (In-Place)
+RUN uv pip install -e .
+
+# 12. Finalize
+USER superset
+COPY --chmod=755 docker/entrypoints/run-server.sh /usr/bin/run-server.sh
+CMD ["/usr/bin/run-server.sh"]
