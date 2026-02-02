@@ -1,24 +1,8 @@
 
-#FRONTEND
+FROM postgres:15
 
-FROM node:20-bookworm-slim
+ENV POSTGRES_USER=superset
+ENV POSTGRES_PASSWORD=superset
+ENV POSTGRES_DB=superset
 
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD = "true"
-
-RUN apt-get update && apt-get install \
-	build-essential \
-	python3 \
-	zstd \
-	&& rm -rf var/lib/apt/lists/*
-
-WORKDIR /app/superset-frontend
-
-COPY /superset-frontend/packages/package.json .
-COPY /superset-frontend/packages/package-lock.json .
-RUN --mount=type=cache,target=/root/.npm npm ci
-
-COPY superset-frontend .
-RUN npm run build
-
-
-
+EXPOSE 5432

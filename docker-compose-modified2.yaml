@@ -1,0 +1,92 @@
+services:
+  db:
+    image: postgres:15
+    container_name: superset_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: superset
+      POSTGRES_PASSWORD: superset
+      POSTGRES_DB: superset
+    volumes:
+      - db_home:/var/lib/postgresql/data
+    networks:
+      - superset-network
+
+  redis:
+    image: redis:7
+    container_name: superset_cache
+    restart: unless-stopped
+    networks:
+      - superset-network
+
+  superset-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: superset_backend
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      SUPERSET_SECRET_KEY: "CHANGE_ME"
+
+      DATABASE_DIALECT: postgresql
+      DATABASE_USER: superset
+      DATABASE_PASSWORD: superset
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_DB: superset
+
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+      SUPERSET_CONFIG_PATH: "/app/pythonpath/superset_config.py"
+    depends_on:
+      - db
+      - redis
+    networks:
+      - superset-network
+
+  superset-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: superset_worker
+    command: celery --app=superset.tasks.celery_app:app worker --pool=prefork -O fair -c 4
+    depends_on:
+      - superset-backend
+    networks:
+      - superset-network
+
+  superset-worker-beat:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: superset_worker_beat
+    command: celery --app=superset.tasks.celery_app:app beat --pidfile= -s /tmp/celerybeat-schedule
+    depends_on:
+      - superset-worker
+    networks:
+      - superset-network
+
+  superset-frontend:
+    build:
+      context: .
+      dockerfile: Dockerfiledbp
+    container_name: superset_frontend
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      superset: "http://superset_backend:8088"
+    command: ["npm", "run", "dev-server"]
+    depends_on:
+      - superset-backend
+    networks:
+      - superset-network
+
+networks:
+  superset-network:
+
+volumes:
+  db_home:

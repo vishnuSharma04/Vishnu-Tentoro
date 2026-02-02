@@ -1,61 +1,155 @@
-# 1. Start with Python
+# # 1. Start with Python
+# FROM python:3.11-slim-bookworm
+
+# # 2. Set Env
+# ENV SUPERSET_HOME="/app/superset_home" \
+#     PYTHONPATH="/app/pythonpath" \
+#     SUPERSET_PORT="8088" \
+#     FLASK_APP="superset.app:create_app()"
+
+# # 3. Create User
+# RUN useradd --user-group -d ${SUPERSET_HOME} -m --no-log-init --shell /bin/bash superset \
+#     && mkdir -p ${SUPERSET_HOME} \
+#     && chown -R superset:superset ${SUPERSET_HOME}
+
+# # 4. Install OS Dependencies
+
+
+# # 4. Install OS Dependencies
+# RUN apt-get update && apt-get install -y \
+#     build-essential \
+#     curl \
+#     libpq-dev \
+#     libsasl2-dev \
+#     libldap2-dev \
+#     default-libmysqlclient-dev \
+#     pkg-config \
+#     git \
+#     nodejs \
+#     npm \
+#     && rm -rf /var/lib/apt/lists/*
+# # 5. Install uv
+# RUN pip install uv
+
+# # 6. Setup Venv
+# ENV VIRTUAL_ENV=/app/.venv
+# RUN uv venv $VIRTUAL_ENV
+# ENV PATH="$VIRTUAL_ENV/bin:$PATH"
+
+# WORKDIR /app
+
+# # 7. COPY FILES
+# COPY superset-frontend/package.json superset-frontend/
+# COPY pyproject.toml setup.py MANIFEST.in README.md ./
+# COPY requirements/ requirements/
+
+# # 8. Filter out '-e .' from requirements
+# RUN grep -v "\-e \." requirements/development.txt > requirements/development-clean.txt
+
+# # 9. Install ONLY the libraries
+# RUN uv pip install -r requirements/development-clean.txt
+
+# # 10. Copy the rest of the app code
+# COPY superset superset
+
+# # 11. Install the App (In-Place)
+# RUN uv pip install -e .
+
+# # 12. Finalize
+# USER superset
+# COPY --chmod=755 docker/entrypoints/run-server.sh /usr/bin/run-server.sh
+# CMD ["/usr/bin/run-server.sh"]
+
+
+# # 1. Use a stable Python base
+# FROM python:3.11-slim-bookworm
+
+# # 2. Set Environment Variables
+# ENV SUPERSET_HOME="/app/superset_home" \
+#     PYTHONPATH="/app" \
+#     SUPERSET_PORT="8088" \
+#     FLASK_APP="superset.app:create_app()" \
+#     DEBIAN_FRONTEND=noninteractive
+
+# # 3. Install system dependencies (needed for Postgres and Superset)
+# RUN apt-get update && apt-get install -y --no-install-recommends \
+#     build-essential \
+#     curl \
+#     libpq-dev \
+#     libsasl2-dev \
+#     libldap2-dev \
+#     && rm -rf /var/lib/apt/lists/*
+
+# # 4. Create non-root user and directories
+# RUN useradd --user-group -d ${SUPERSET_HOME} -m --no-log-init --shell /bin/bash superset \
+#     && mkdir -p /app /app/pythonpath \
+#     && chown -R superset:superset /app
+
+# # 5. Set working directory
+# WORKDIR /app
+
+# # 6. Install Superset and Database Drivers
+# # It's better to install specific versions to avoid breaking changes
+# RUN pip install --no-cache-dir \
+#     apache-superset \
+#     psycopg2-binary \
+#     redis
+
+# # 7. Switch to non-root user
+# USER superset
+
+# # 8. Initialize and Start
+# EXPOSE 8088
+# CMD ["gunicorn", "--bind", "0.0.0.0:8088", "--access-logfile", "-", "superset.app:create_app()"]
+
+
+# 1. Use a stable Python base
 FROM python:3.11-slim-bookworm
 
-# 2. Set Env
+# 2. Set Environment Variables
 ENV SUPERSET_HOME="/app/superset_home" \
-    PYTHONPATH="/app/pythonpath" \
+    PYTHONPATH="/app" \
     SUPERSET_PORT="8088" \
-    FLASK_APP="superset.app:create_app()"
+    FLASK_APP="superset.app:create_app()" \
+    DEBIAN_FRONTEND=noninteractive
 
-# 3. Create User
-RUN useradd --user-group -d ${SUPERSET_HOME} -m --no-log-init --shell /bin/bash superset \
-    && mkdir -p ${SUPERSET_HOME} \
-    && chown -R superset:superset ${SUPERSET_HOME}
-
-# 4. Install OS Dependencies
-
-
-# 4. Install OS Dependencies
-RUN apt-get update && apt-get install -y \
+# 3. Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     curl \
     libpq-dev \
     libsasl2-dev \
     libldap2-dev \
-    default-libmysqlclient-dev \
-    pkg-config \
-    git \
-    nodejs \
-    npm \
     && rm -rf /var/lib/apt/lists/*
-# 5. Install uv
-RUN pip install uv
 
-# 6. Setup Venv
-ENV VIRTUAL_ENV=/app/.venv
-RUN uv venv $VIRTUAL_ENV
-ENV PATH="$VIRTUAL_ENV/bin:$PATH"
+# 4. Create directories and the non-root user
+RUN useradd --user-group -d ${SUPERSET_HOME} -m --no-log-init --shell /bin/bash superset \
+    && mkdir -p /app /app/pythonpath \
+    && chown -R superset:superset /app
 
+# 5. Set working directory
 WORKDIR /app
 
-# 7. COPY FILES
-COPY superset-frontend/package.json superset-frontend/
-COPY pyproject.toml setup.py MANIFEST.in README.md ./
-COPY requirements/ requirements/
+# 6. Install Superset and Database Drivers
+RUN pip install --no-cache-dir \
+    apache-superset \
+    psycopg2-binary \
+    redis \
+    gunicorn
 
-# 8. Filter out '-e .' from requirements
-RUN grep -v "\-e \." requirements/development.txt > requirements/development-clean.txt
+# 7. Pre-create the config file (The "Portability" Fix)
+# This replaces the 'printf' in your docker-compose command.
+RUN printf "import os\n\
+SQLALCHEMY_DATABASE_URI = os.getenv('SQLALCHEMY_DATABASE_URI')\n\
+TALISMAN_ENABLED = False\n\
+WTF_CSRF_ENABLED = False\n" > /app/superset_config.py && \
+chown superset:superset /app/superset_config.py
 
-# 9. Install ONLY the libraries
-RUN uv pip install -r requirements/development-clean.txt
-
-# 10. Copy the rest of the app code
-COPY superset superset
-
-# 11. Install the App (In-Place)
-RUN uv pip install -e .
-
-# 12. Finalize
+# 8. Switch to non-root user
 USER superset
-COPY --chmod=755 docker/entrypoints/run-server.sh /usr/bin/run-server.sh
-CMD ["/usr/bin/run-server.sh"]
+
+# 9. Initialize and Start
+EXPOSE 8088
+
+# Using gunicorn as the entry point
+CMD ["gunicorn", "--bind", "0.0.0.0:8088", "--access-logfile", "-", "superset.app:create_app()"]

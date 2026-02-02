@@ -1,7 +1,77 @@
+# version: '3.8'
+
+# services:
+#   # 1. Database Service
+#   superset-db:
+#     image: postgres:15
+#     container_name: superset-db-compose
+#     restart: always
+#     environment:
+#       POSTGRES_USER: superset
+#       POSTGRES_PASSWORD: superset
+#       POSTGRES_DB: superset
+#     volumes:
+#       - db_home:/var/lib/postgresql/data
+#     networks:
+#       - superset-network
+
+#   # 2. Backend Service (Includes the Security Fixes)
+#   superset-backend:
+#     build: 
+#       context: .
+#       dockerfile: Dockerfile.backend
+#     image: superset-backend:latest
+#     container_name: superset_backend_compose
+#     restart: always
+#     # user: "0" 
+#     ports:
+#       - "8088:8088"
+#     environment:
+#       SUPERSET_SECRET_KEY: "lG4uX7oTsFaTN3ohZpX1Q//iq4AJ2bcr+P4xL0JU2QIdSSndd+CMjiG8"
+#       SQLALCHEMY_DATABASE_URI: "postgresql://superset:superset@superset-db-compose:5432/superset"
+#       SUPERSET_CONFIG_PATH: "/app/superset_config.py"
+#     # This command creates the config file with CSP/Talisman disabled, then starts the server
+#     command: >
+#       /bin/bash -c '
+#       printf "import os\nSQLALCHEMY_DATABASE_URI = os.getenv(\"SQLALCHEMY_DATABASE_URI\")\nTALISMAN_ENABLED = False\nWTF_CSRF_ENABLED = False\n" > /app/superset_config.py &&
+#       /usr/bin/run-server.sh'
+#     depends_on:
+#       - superset-db
+#     networks:
+#       - superset-network
+
+#   # 3. Frontend Service
+#   superset-frontend:
+#     build:
+#      context: .
+#      dockerfile: Dockerfiledbp
+#     image: superset-frontend:latest
+#     container_name: superset-frontend-compose
+#     restart: always
+#     ports:
+#       - "9000:9000"
+#     environment:
+#       # This tells Webpack to proxy requests to the backend service name
+#       superset: "http://superset_backend_compose:8088"
+#     # We use the environment variable method which is cleaner than command flags
+#     command: ["npm", "run", "dev-server"]
+#     depends_on:
+#       - superset-backend
+#     networks:
+#       - superset-network
+
+# networks:
+#   superset-network:
+#     driver: bridge
+
+# volumes:
+#   db_home:
+
+
 version: '3.8'
 
 services:
-  # 1. Database Service
+  # 1. Database
   superset-db:
     image: postgres:15
     container_name: superset-db-compose
@@ -15,39 +85,34 @@ services:
     networks:
       - superset-network
 
-  # 2. Backend Service (Includes the Security Fixes)
+  # 2. Backend (Rootless & Portable)
   superset-backend:
-    image: superset-backend:latest
+    build: 
+      context: .
+      dockerfile: Dockerfile.backend
     container_name: superset_backend_compose
     restart: always
-    user: "0" # Run as root to allow creating the config file
     ports:
       - "8088:8088"
     environment:
       SUPERSET_SECRET_KEY: "lG4uX7oTsFaTN3ohZpX1Q//iq4AJ2bcr+P4xL0JU2QIdSSndd+CMjiG8"
       SQLALCHEMY_DATABASE_URI: "postgresql://superset:superset@superset-db-compose:5432/superset"
-      SUPERSET_CONFIG_PATH: "/app/superset_config.py"
-    # This command creates the config file with CSP/Talisman disabled, then starts the server
-    command: >
-      /bin/bash -c '
-      printf "import os\nSQLALCHEMY_DATABASE_URI = os.getenv(\"SQLALCHEMY_DATABASE_URI\")\nTALISMAN_ENABLED = False\nWTF_CSRF_ENABLED = False\n" > /app/superset_config.py &&
-      /usr/bin/run-server.sh'
     depends_on:
       - superset-db
     networks:
       - superset-network
 
-  # 3. Frontend Service
+  # 3. Frontend
   superset-frontend:
-    image: superset-frontend:latest
+    build:
+      context: .
+      dockerfile: Dockerfiledbp
     container_name: superset-frontend-compose
     restart: always
     ports:
       - "9000:9000"
     environment:
-      # This tells Webpack to proxy requests to the backend service name
       superset: "http://superset_backend_compose:8088"
-    # We use the environment variable method which is cleaner than command flags
     command: ["npm", "run", "dev-server"]
     depends_on:
       - superset-backend
